@@ -76,13 +76,14 @@ function archiveRevision(dir: string, filename: string): void {
   writeFileSync(join(revDir, `${timestamp}.md`), content.trim(), 'utf-8')
 }
 
-export function updateEntryContent(dir: string, filename: string, newContent: string): boolean {
+export function updateEntryContent(dir: string, filename: string, newContent: string, newSubject?: string): boolean {
   const path = join(dir, filename)
   if (!existsSync(path)) return false
   archiveRevision(dir, filename)
   const raw = readFileSync(path, 'utf-8')
   const { data } = matter(raw)
   data.edited = new Date().toISOString()
+  if (newSubject !== undefined) data.subject = newSubject
   const updated = matter.stringify(newContent, data)
   writeFileSync(path, updated, 'utf-8')
   return true

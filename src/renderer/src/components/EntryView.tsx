@@ -7,6 +7,7 @@ interface Props {
   onSaved: () => void
   search?: string
   onContinueInChat?: (messages: Array<{ role: 'user' | 'assistant'; content: string }>) => void
+  onViewInsights?: (entry: Entry) => void
 }
 
 interface Revision {
@@ -51,9 +52,10 @@ function highlight(text: string, query: string): React.ReactNode {
   )
 }
 
-export default function EntryView({ entry, onSaved, search = '', onContinueInChat }: Props) {
+export default function EntryView({ entry, onSaved, search = '', onContinueInChat, onViewInsights }: Props) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(entry.content)
+  const [draftSubject, setDraftSubject] = useState(entry.subject)
   const [saving, setSaving] = useState(false)
   const [revisions, setRevisions] = useState<Revision[]>([])
   const [showHistory, setShowHistory] = useState(false)
@@ -68,6 +70,7 @@ export default function EntryView({ entry, onSaved, search = '', onContinueInCha
 
   useEffect(() => {
     setDraft(entry.content)
+    setDraftSubject(entry.subject)
     setEditing(false)
     setShowHistory(false)
     setViewingRevision(null)
@@ -79,7 +82,7 @@ export default function EntryView({ entry, onSaved, search = '', onContinueInCha
 
   const handleSave = async () => {
     setSaving(true)
-    await (window.api as any).updateEntryContent(entry.filename, draft)
+    await (window.api as any).updateEntryContent(entry.filename, draft, draftSubject)
     setSaving(false)
     setEditing(false)
     ;(window.api as any).getEntryRevisions(entry.filename).then(setRevisions)
@@ -88,6 +91,7 @@ export default function EntryView({ entry, onSaved, search = '', onContinueInCha
 
   const handleCancel = () => {
     setDraft(entry.content)
+    setDraftSubject(entry.subject)
     setEditing(false)
   }
 
@@ -168,7 +172,27 @@ export default function EntryView({ entry, onSaved, search = '', onContinueInCha
                 )}
               </div>
               {!viewingRevision && (
-                <h1 className="entry-subject-large" style={{ marginTop: 10, marginBottom: 0 }}>{entry.subject}</h1>
+                editing ? (
+                  <input
+                    value={draftSubject}
+                    onChange={e => setDraftSubject(e.target.value)}
+                    style={{
+                      marginTop: 10,
+                      width: '100%',
+                      background: 'transparent',
+                      border: 'none',
+                      borderBottom: '1px solid rgba(191,90,242,0.4)',
+                      outline: 'none',
+                      fontSize: 22,
+                      fontWeight: 700,
+                      color: 'var(--text)',
+                      fontFamily: 'inherit',
+                      padding: '2px 0',
+                    }}
+                  />
+                ) : (
+                  <h1 className="entry-subject-large" style={{ marginTop: 10, marginBottom: 0 }}>{entry.subject}</h1>
+                )
               )}
             </div>
 
@@ -190,6 +214,16 @@ export default function EntryView({ entry, onSaved, search = '', onContinueInCha
                       title="Close analysis panel"
                     >
                       Close analysis
+                    </button>
+                  )}
+                  {onViewInsights && (
+                    <button
+                      onClick={() => onViewInsights(entry)}
+                      style={{ padding: '5px 14px', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text-secondary)', fontSize: 12, fontWeight: 600, cursor: 'pointer', transition: 'all 0.15s' }}
+                      onMouseEnter={e => { e.currentTarget.style.color = 'var(--text)'; e.currentTarget.style.borderColor = 'rgba(255,255,255,0.2)' }}
+                      onMouseLeave={e => { e.currentTarget.style.color = 'var(--text-secondary)'; e.currentTarget.style.borderColor = 'var(--border)' }}
+                    >
+                      Insights
                     </button>
                   )}
                   <button

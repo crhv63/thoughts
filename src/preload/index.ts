@@ -10,7 +10,7 @@ contextBridge.exposeInMainWorld('api', {
   selectAndProcess: () => ipcRenderer.invoke('select-and-process'),
   createEntry: (entry: object) => ipcRenderer.invoke('create-entry', entry),
   deleteEntry: (filename: string) => ipcRenderer.invoke('delete-entry', filename),
-  updateEntryContent: (filename: string, content: string) => ipcRenderer.invoke('update-entry-content', filename, content),
+  updateEntryContent: (filename: string, content: string, subject?: string) => ipcRenderer.invoke('update-entry-content', filename, content, subject),
   updateEntryDate: (filename: string, newDate: string) => ipcRenderer.invoke('update-entry-date', filename, newDate),
   getEntryRevisions: (filename: string) => ipcRenderer.invoke('get-entry-revisions', filename),
   onEntryAdded: (cb: () => void) => {

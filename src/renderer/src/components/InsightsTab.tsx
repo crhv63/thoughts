@@ -8,6 +8,8 @@ import type { Entry } from '../App'
 interface Props {
   entries: Entry[]
   hasApiKey: boolean
+  focusedEntry?: Entry | null
+  onClearFocus?: () => void
 }
 
 interface InsightResult {
@@ -92,7 +94,7 @@ const METRIC_LABELS: Record<ChartMetric, string> = {
   effectiveness: 'Effectiveness'
 }
 
-export default function InsightsTab({ entries, hasApiKey }: Props) {
+export default function InsightsTab({ entries, hasApiKey, focusedEntry, onClearFocus }: Props) {
   const [period, setPeriod] = useState('last month')
   const [insights, setInsights] = useState<InsightResult | null>(null)
   const [loading, setLoading] = useState(false)
@@ -220,6 +222,177 @@ export default function InsightsTab({ entries, hasApiKey }: Props) {
 
   const enoughData = chartMetric === 'moodfreq' ? entries.length > 0 : chartData.length >= 2
 
+  // ── Single-entry focused view ─────────────────────────────────────────────
+  if (focusedEntry) {
+    const e = focusedEntry
+    const moodScore = moodToScore(e.mood)
+    const moodColor = getMoodColor(e.mood)
+    const wc = wordCount(e.content)
+    const avgMoodAll = entries.length ? entries.reduce((s, x) => s + moodToScore(x.mood), 0) / entries.length : 0
+    const avgWcAll = entries.length ? entries.reduce((s, x) => s + wordCount(x.content), 0) / entries.length : 0
+    const effectScore = effectivenessScores[e.filename]
+    const moodCount = entries.filter(x => normalizeMood(x.mood) === normalizeMood(e.mood)).length
+    const moodPct = entries.length ? Math.round((moodCount / entries.length) * 100) : 0
+
+    const metricDisplay = () => {
+      if (chartMetric === 'wellbeing') return (
+        <div style={{ textAlign: 'center', padding: '32px 0 24px' }}>
+          <div style={{ fontSize: 64, fontWeight: 800, color: moodColor, lineHeight: 1 }}>{moodScore}</div>
+          <div style={{ fontSize: 14, color: 'var(--text-secondary)', marginTop: 4 }}>out of 5</div>
+          <div style={{ marginTop: 16 }}>
+            <span className="mood-badge" style={{ background: `${moodColor}22`, color: moodColor, border: `1px solid ${moodColor}44`, fontSize: 14, padding: '4px 14px' }}>{e.mood}</span>
+          </div>
+          <div style={{ marginTop: 20, fontSize: 13, color: 'var(--text-secondary)' }}>
+            Your overall average: <strong style={{ color: 'var(--text)' }}>{avgMoodAll.toFixed(1)}</strong>
+            <span style={{ marginLeft: 8, color: moodScore >= avgMoodAll ? '#30d158' : '#ff453a' }}>
+              {moodScore >= avgMoodAll ? `▲ +${(moodScore - avgMoodAll).toFixed(1)} above` : `▼ ${(avgMoodAll - moodScore).toFixed(1)} below`} average
+            </span>
+          </div>
+          <div style={{ marginTop: 16, height: 6, background: 'rgba(255,255,255,0.08)', borderRadius: 3, maxWidth: 280, margin: '16px auto 0' }}>
+            <div style={{ width: `${(moodScore / 5) * 100}%`, height: '100%', background: moodColor, borderRadius: 3 }} />
+          </div>
+        </div>
+      )
+      if (chartMetric === 'wordcount') return (
+        <div style={{ textAlign: 'center', padding: '32px 0 24px' }}>
+          <div style={{ fontSize: 64, fontWeight: 800, color: '#64d2ff', lineHeight: 1 }}>{wc}</div>
+          <div style={{ fontSize: 14, color: 'var(--text-secondary)', marginTop: 4 }}>words</div>
+          <div style={{ marginTop: 20, fontSize: 13, color: 'var(--text-secondary)' }}>
+            Your average: <strong style={{ color: 'var(--text)' }}>{Math.round(avgWcAll)}</strong>
+            <span style={{ marginLeft: 8, color: wc >= avgWcAll ? '#30d158' : '#ff9f0a' }}>
+              {wc >= avgWcAll
+                ? `▲ ${Math.round(((wc - avgWcAll) / avgWcAll) * 100)}% longer than usual`
+                : `▼ ${Math.round(((avgWcAll - wc) / avgWcAll) * 100)}% shorter than usual`}
+            </span>
+          </div>
+          <div style={{ marginTop: 16, height: 6, background: 'rgba(255,255,255,0.08)', borderRadius: 3, maxWidth: 280, margin: '16px auto 0' }}>
+            <div style={{ width: `${Math.min((wc / (avgWcAll * 2)) * 100, 100)}%`, height: '100%', background: '#64d2ff', borderRadius: 3 }} />
+          </div>
+        </div>
+      )
+      if (chartMetric === 'moodfreq') return (
+        <div style={{ textAlign: 'center', padding: '32px 0 24px' }}>
+          <span className="mood-badge" style={{ background: `${moodColor}22`, color: moodColor, border: `1px solid ${moodColor}44`, fontSize: 18, padding: '8px 20px' }}>{normalizeMood(e.mood)}</span>
+          <div style={{ marginTop: 20, fontSize: 13, color: 'var(--text-secondary)' }}>
+            Appears in <strong style={{ color: 'var(--text)' }}>{moodCount}</strong> of your {entries.length} entries
+            <span style={{ marginLeft: 6, color: 'var(--text-secondary)' }}>({moodPct}%)</span>
+          </div>
+          <div style={{ marginTop: 16, height: 6, background: 'rgba(255,255,255,0.08)', borderRadius: 3, maxWidth: 280, margin: '16px auto 0' }}>
+            <div style={{ width: `${moodPct}%`, height: '100%', background: moodColor, borderRadius: 3 }} />
+          </div>
+          <div style={{ marginTop: 24, display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 320, margin: '24px auto 0', textAlign: 'left' }}>
+            {moodDist.slice(0, 5).map(({ name, value, color: c }) => (
+              <div key={name} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div style={{ width: 8, height: 8, borderRadius: '50%', background: c, flexShrink: 0, opacity: name === normalizeMood(e.mood) ? 1 : 0.4 }} />
+                <div style={{ flex: 1, fontSize: 12, color: name === normalizeMood(e.mood) ? 'var(--text)' : 'var(--text-secondary)', fontWeight: name === normalizeMood(e.mood) ? 600 : 400 }}>{name}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{value}</div>
+                <div style={{ width: 60, height: 3, background: 'rgba(255,255,255,0.07)', borderRadius: 2 }}>
+                  <div style={{ width: `${(value / entries.length) * 100}%`, height: '100%', background: c, borderRadius: 2, opacity: name === normalizeMood(e.mood) ? 1 : 0.35 }} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )
+      // effectiveness
+      if (!effectScore) return (
+        <div style={{ textAlign: 'center', padding: '32px 0 24px' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 16 }}>This entry hasn't been scored yet.</div>
+          <button
+            onClick={async () => {
+              setScoring(true); setScoringError('')
+              const result = await (window.api as any).scoreEntries([e.filename]) as any
+              if (result?.error) { setScoringError(result.error) } else {
+                const updated = { ...effectivenessScores }
+                for (const s of result.scores) updated[s.filename] = s
+                setEffectivenessScores(updated); saveCachedScores(updated)
+              }
+              setScoring(false)
+            }}
+            disabled={scoring || !hasApiKey}
+            style={{ padding: '8px 20px', background: 'var(--accent-soft)', border: '1px solid rgba(191,90,242,0.3)', borderRadius: 8, color: 'var(--accent)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+          >
+            {scoring ? 'Scoring…' : 'Score this entry'}
+          </button>
+          {scoringError && <div style={{ marginTop: 8, fontSize: 12, color: '#ff453a' }}>{scoringError}</div>}
+          {!hasApiKey && <div style={{ marginTop: 8, fontSize: 12, color: '#ff9f0a' }}>API key required</div>}
+        </div>
+      )
+      const scoreColor = effectScore.score >= 7 ? '#30d158' : effectScore.score >= 4 ? '#ff9f0a' : '#ff453a'
+      return (
+        <div style={{ textAlign: 'center', padding: '32px 0 24px' }}>
+          <div style={{ fontSize: 64, fontWeight: 800, color: scoreColor, lineHeight: 1 }}>{effectScore.score}</div>
+          <div style={{ fontSize: 14, color: 'var(--text-secondary)', marginTop: 4 }}>out of 10</div>
+          <div style={{ marginTop: 16, height: 6, background: 'rgba(255,255,255,0.08)', borderRadius: 3, maxWidth: 280, margin: '16px auto 0' }}>
+            <div style={{ width: `${effectScore.score * 10}%`, height: '100%', background: scoreColor, borderRadius: 3 }} />
+          </div>
+          <div style={{ marginTop: 20, fontSize: 14, color: 'var(--text-secondary)', lineHeight: 1.6, maxWidth: 360, margin: '20px auto 0', fontStyle: 'italic' }}>
+            "{effectScore.reason}"
+          </div>
+          {entries.length > 1 && (() => {
+            const scored = entries.filter(x => effectivenessScores[x.filename])
+            const avgEff = scored.length ? scored.reduce((s, x) => s + effectivenessScores[x.filename].score, 0) / scored.length : null
+            return avgEff !== null ? (
+              <div style={{ marginTop: 16, fontSize: 13, color: 'var(--text-secondary)' }}>
+                Your average: <strong style={{ color: 'var(--text)' }}>{avgEff.toFixed(1)}</strong>
+                <span style={{ marginLeft: 8, color: effectScore.score >= avgEff ? '#30d158' : '#ff453a' }}>
+                  {effectScore.score >= avgEff ? `▲ above` : `▼ below`} average
+                </span>
+              </div>
+            ) : null
+          })()}
+        </div>
+      )
+    }
+
+    return (
+      <div>
+        {/* Breadcrumb */}
+        <div style={{ marginBottom: 4 }}>
+          <button
+            onClick={onClearFocus}
+            style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', fontSize: 13, cursor: 'pointer', padding: '4px 0', display: 'flex', alignItems: 'center', gap: 4 }}
+            onMouseEnter={e => e.currentTarget.style.color = 'var(--text)'}
+            onMouseLeave={e => e.currentTarget.style.color = 'var(--text-secondary)'}
+          >
+            ← All Entries
+          </button>
+        </div>
+
+        {/* Entry header */}
+        <div className="insights-header" style={{ marginBottom: 0 }}>
+          <h2 className="insights-title" style={{ fontSize: 20 }}>{e.subject}</h2>
+          <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 4, display: 'flex', alignItems: 'center', gap: 10 }}>
+            {new Date(e.date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+            <span className="mood-badge" style={{ background: `${getMoodColor(e.mood)}22`, color: getMoodColor(e.mood), border: `1px solid ${getMoodColor(e.mood)}44` }}>{e.mood}</span>
+          </div>
+        </div>
+
+        {/* Chart card with metric switcher */}
+        <div className="chart-card">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4, flexWrap: 'wrap', gap: 8 }}>
+            <div className="chart-title" style={{ marginBottom: 0 }}>{METRIC_LABELS[chartMetric]}</div>
+            <div style={{ display: 'flex', gap: 6 }}>
+              {(['wellbeing', 'wordcount', 'moodfreq', 'effectiveness'] as ChartMetric[]).map(m => (
+                <button key={m} onClick={() => setChartMetric(m)} style={{
+                  padding: '4px 11px', borderRadius: 20, border: '1px solid',
+                  borderColor: chartMetric === m ? 'rgba(191,90,242,0.5)' : 'var(--border)',
+                  background: chartMetric === m ? 'var(--accent-soft)' : 'transparent',
+                  color: chartMetric === m ? 'var(--accent)' : 'var(--text-secondary)',
+                  fontSize: 12, fontWeight: chartMetric === m ? 600 : 400, cursor: 'pointer', transition: 'all 0.15s'
+                }}>
+                  {METRIC_LABELS[m]}
+                </button>
+              ))}
+            </div>
+          </div>
+          {metricDisplay()}
+        </div>
+      </div>
+    )
+  }
+
+  // ── Full insights view ────────────────────────────────────────────────────
   return (
     <div>
       <div className="insights-header">

@@ -42,6 +42,7 @@ export default function App() {
   const [showNewEntry, setShowNewEntry] = useState(false)
   const [hasApiKey, setHasApiKey] = useState(false)
   const [chatSeed, setChatSeed] = useState<Array<{ role: 'user' | 'assistant'; content: string }> | undefined>(undefined)
+  const [insightsFocus, setInsightsFocus] = useState<Entry | null>(null)
 
   const loadEntries = useCallback(async () => {
     const data = await window.api.getEntries()
@@ -118,7 +119,10 @@ export default function App() {
                   onCancel={() => setShowNewEntry(false)}
                 />
               : selectedEntry
-                ? <EntryView entry={selectedEntry} search={search} onContinueInChat={(msgs) => { setChatSeed(msgs); setTab('chat') }} onSaved={async () => {
+                ? <EntryView entry={selectedEntry} search={search}
+                    onContinueInChat={(msgs) => { setChatSeed(msgs); setTab('chat') }}
+                    onViewInsights={(e) => { setInsightsFocus(e); setTab('insights') }}
+                    onSaved={async () => {
                     await loadEntries()
                     const updated = await window.api.getEntry(selectedEntry.filename)
                     if (updated) setSelectedEntry(updated)
@@ -133,7 +137,7 @@ export default function App() {
             <ExploreTab entries={filteredEntries} onSelect={(e) => { setTab('entries'); setSelectedEntry(e) }} />
           )}
           {tab === 'insights' && (
-            <InsightsTab entries={entries} hasApiKey={hasApiKey} />
+            <InsightsTab entries={entries} hasApiKey={hasApiKey} focusedEntry={insightsFocus} onClearFocus={() => setInsightsFocus(null)} />
           )}
           {tab === 'chat' && (
             <ChatTab hasApiKey={hasApiKey} seedMessages={chatSeed} onSeedConsumed={() => setChatSeed(undefined)} />

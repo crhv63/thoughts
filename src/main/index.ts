@@ -152,8 +152,8 @@ ipcMain.handle('delete-entry', async (_, filename: string) => {
   return deleteEntry(getJournalDir(), filename)
 })
 
-ipcMain.handle('update-entry-content', async (_, filename: string, content: string) => {
-  return updateEntryContent(getJournalDir(), filename, content)
+ipcMain.handle('update-entry-content', async (_, filename: string, content: string, subject?: string) => {
+  return updateEntryContent(getJournalDir(), filename, content, subject)
 })
 
 ipcMain.handle('update-entry-date', async (_, filename: string, newDate: string) => {
